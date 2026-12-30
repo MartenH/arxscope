@@ -19,6 +19,9 @@ import x.json2
 import os
 import strings
 import time
+import v.vmod
+
+const version = vmod.decode(@VMOD_FILE) or { panic(err) }.version
 
 const usage = 'usage:
   arxscope stats [-n N] <file|dir>...   parse, index, resolve references; -n lists up to N problems (10)
@@ -67,6 +70,7 @@ const usage = 'usage:
                                         reference the target path), as arxscope_ui records them; all
                                         or nothing; each changed file written back in place
   arxscope dump <file>                  canonical element/text stream, for tools/check_vs_expat.py
+  arxscope version                      the version (also --version)
 
 A <file|dir> argument may also be @list: a file with one path per line, which skips the walk.
 Where copies of an element differ the first file counts, so list files highest priority first.
@@ -96,6 +100,10 @@ fn main() {
 		}
 	} else {
 		arxml.LoadOptions{}
+	}
+	if argv.len == 1 && argv[0] in ['version', '--version'] {
+		println('arxscope ${version}')
+		return
 	}
 	if argv.len < 2 {
 		eprintln(usage)

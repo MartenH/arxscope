@@ -227,6 +227,19 @@ well: a generated copy that differs is reported as a conflict.
 Settings (theme, font size, these fields) are kept in `~/.config/arxscope/ui.cfg` (on Windows and
 macOS in the user's configuration folder). After an update, View > Reset layout docks a new panel.
 
+## Install
+
+Each [release](https://github.com/MartenH/arxscope/releases) has the command, one file for Linux
+(x64, statically linked) and one for Windows, with their SHA-256 sums:
+
+```sh
+curl -fLO https://github.com/MartenH/arxscope/releases/download/v0.1.0/arxscope-v0.1.0-linux-x64
+curl -fL https://github.com/MartenH/arxscope/releases/download/v0.1.0/SHA256SUMS | sha256sum -c --ignore-missing
+install -m 755 arxscope-v0.1.0-linux-x64 ~/.local/bin/arxscope
+```
+
+The editor is built from source, as below.
+
 ## Build and test
 
 V3 only. `.v-version` pins the V commit this is built with, `.vc-version` its bootstrap.
@@ -251,6 +264,10 @@ Dear ImGui keeps the panel layout in `imgui.ini` in the working directory.
 `VIMGUI_MAX_FRAMES=N VIMGUI_SCREENSHOT=x.ppm` draws N frames, saves the last one and exits.
 `ARXSCOPE_FONT` and `ARXSCOPE_FONT_SIZE` choose the font (the first system monospace found, 16
 pixels). The editor's tests drive it headless, with simulated mouse and keyboard.
+
+A release is cut by pushing a tag equal to v.mod's version (`v0.1.0`) on a commit of main:
+`.github/workflows/release.yml` builds the command for Linux and Windows, runs both on the test
+data, and publishes them.
 
 ## Layout
 

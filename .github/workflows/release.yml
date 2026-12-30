@@ -1,0 +1,117 @@
+# A release is cut by pushing a version tag equal to v.mod's version: `git tag v0.1.0 && git push
+# origin v0.1.0`. The tagged commit must be on main. The command (not the editor) is built with
+# -prod for Linux (statically linked, on ubuntu-22.04) and cross-built for Windows (mingw-w64);
+# the Windows build is run on a Windows runner before anything is published. The release carries
+# both binaries, their SHA-256 sums and the licence texts.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  V_MACOS_V3_NO_FALLBACK: 1
+  V_C_ERROR_BUG_REPORT_DISABLED: 1
+  VFLAGS: -nocache
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag equals v.mod and is on main
+        run: |
+          ver="$(sed -n "s/^\s*version: '\(.*\)'\s*\$/\1/p" v.mod)"
+          [ -n "$ver" ] || { echo "no version in v.mod"; exit 1; }
+          [ "v$ver" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME is not v.mod's v$ver"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "the tagged commit is not on main"; exit 1; }
+
+  build:
+    needs: guard
+    # the oldest runner: a static binary still asks the kernel for what glibc's build host knew
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up pinned V
+        uses: ./.github/actions/setup-v
+
+      - name: Unit tests
+        run: v test arxml cmd/arxscope
+
+      - name: Build for Linux
+        run: |
+          mkdir -p dist
+          v -prod -cflags -static -o dist/arxscope cmd/arxscope
+          file dist/arxscope
+          [ "$(dist/arxscope --version)" = "arxscope ${GITHUB_REF_NAME#v}" ]
+          dist/arxscope stats testdata
+          dist/arxscope ports testdata
+
+      - name: Build for Windows
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          v -prod -os windows -cc x86_64-w64-mingw32-gcc -o dist/arxscope.exe cmd/arxscope
+          file dist/arxscope.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binaries
+          path: dist
+          if-no-files-found: error
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: binaries
+          path: dist
+      - name: Run on Windows
+        run: |
+          set -e
+          [ "$(dist/arxscope.exe --version | tr -d '\r')" = "arxscope ${GITHUB_REF_NAME#v}" ]
+          for c in stats kinds ports values; do dist/arxscope.exe $c testdata; done
+          dist/arxscope.exe diff testdata/diff/a testdata/diff/b
+          dist/arxscope.exe merge -o "$RUNNER_TEMP/merged.arxml" testdata/config.arxml testdata/defs.arxml
+          dist/arxscope.exe stats "$RUNNER_TEMP/merged.arxml"
+
+  publish:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: binaries
+          path: dist
+      - name: Name, sum and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          mv arxscope "arxscope-${GITHUB_REF_NAME}-linux-x64"
+          mv arxscope.exe "arxscope-${GITHUB_REF_NAME}-windows-x64.exe"
+          chmod +x "arxscope-${GITHUB_REF_NAME}-linux-x64"
+          for f in ../LICENSE ../licenses/*; do echo "==== ${f#../}"; echo; cat "$f"; echo; done > LICENSES.txt
+          sha256sum arxscope-* LICENSES.txt > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "arxscope ${GITHUB_REF_NAME}" \
+            arxscope-* LICENSES.txt SHA256SUMS

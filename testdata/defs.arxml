@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic ECUC module definitions for tests; not taken from any AUTOSAR release. -->
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_4-3-0.xsd">
+  <AR-PACKAGES>
+    <AR-PACKAGE UUID="DEF:ROOT">
+      <SHORT-NAME>AUTOSAR</SHORT-NAME>
+      <AR-PACKAGES>
+        <AR-PACKAGE UUID="DEF:ECUCDEFS">
+          <SHORT-NAME>EcucDefs</SHORT-NAME>
+          <ELEMENTS>
+            <ECUC-MODULE-DEF UUID="DEF:Com">
+              <SHORT-NAME>Com</SHORT-NAME>
+              <DESC>
+                <L-2 L="EN">Communication &amp; channels.</L-2>
+              </DESC>
+              <CONTAINERS>
+                <ECUC-PARAM-CONF-CONTAINER-DEF UUID="DEF:ComConfigSet">
+                  <SHORT-NAME>ComConfigSet</SHORT-NAME>
+                  <SUB-CONTAINERS>
+                    <ECUC-PARAM-CONF-CONTAINER-DEF UUID="DEF:ComChannel">
+                      <SHORT-NAME>ComChannel</SHORT-NAME>
+                      <PARAMETERS>
+                        <ECUC-INTEGER-PARAM-DEF UUID="DEF:ComChannelId">
+                          <SHORT-NAME>ComChannelId</SHORT-NAME>
+                          <MIN>0</MIN>
+                          <MAX>255</MAX>
+                        </ECUC-INTEGER-PARAM-DEF>
+                      </PARAMETERS>
+                    </ECUC-PARAM-CONF-CONTAINER-DEF>
+                  </SUB-CONTAINERS>
+                </ECUC-PARAM-CONF-CONTAINER-DEF>
+              </CONTAINERS>
+            </ECUC-MODULE-DEF>
+            <ECUC-MODULE-DEF UUID="DEF:Nm">
+              <SHORT-NAME>Nm</SHORT-NAME>
+              <CONTAINERS>
+                <ECUC-PARAM-CONF-CONTAINER-DEF UUID="DEF:NmConfigSet">
+                  <SHORT-NAME>NmConfigSet</SHORT-NAME>
+                  <SUB-CONTAINERS>
+                    <ECUC-PARAM-CONF-CONTAINER-DEF UUID="DEF:NmChannel">
+                      <SHORT-NAME>NmChannel</SHORT-NAME>
+                      <PARAMETERS>
+                        <ECUC-BOOLEAN-PARAM-DEF UUID="DEF:NmPassive">
+                          <SHORT-NAME>NmPassive</SHORT-NAME>
+                        </ECUC-BOOLEAN-PARAM-DEF>
+                      </PARAMETERS>
+                      <REFERENCES>
+                        <ECUC-REFERENCE-DEF UUID="DEF:NmComChannelRef">
+                          <SHORT-NAME>NmComChannelRef</SHORT-NAME>
+                          <DESTINATION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfigSet/ComChannel</DESTINATION-REF>
+                        </ECUC-REFERENCE-DEF>
+                      </REFERENCES>
+                    </ECUC-PARAM-CONF-CONTAINER-DEF>
+                  </SUB-CONTAINERS>
+                </ECUC-PARAM-CONF-CONTAINER-DEF>
+              </CONTAINERS>
+            </ECUC-MODULE-DEF>
+          </ELEMENTS>
+        </AR-PACKAGE>
+      </AR-PACKAGES>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

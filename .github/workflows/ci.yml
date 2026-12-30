@@ -1,0 +1,113 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# V3 retries a program it cannot build with a downloaded older compiler unless told not to, which
+# would let a V3 regression pass unseen. V uploads a source excerpt on a C compilation error
+# unless reporting is disabled. -nocache as the Makefile has it: V3's module cache emits a builtin
+# module cc cannot compile.
+env:
+  V_MACOS_V3_NO_FALLBACK: 1
+  V_C_ERROR_BUG_REPORT_DISABLED: 1
+  VFLAGS: -nocache
+
+jobs:
+  # The CLI, built and tested on Linux, and the Windows CLI cross-built from the same V (mingw-w64)
+  # for the job below to run. The GUI is the gui job's.
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up pinned V
+        uses: ./.github/actions/setup-v
+
+      - name: Unit tests (arxml and the command; the vendored arxmodel and flatxml are tested in their own repos)
+        run: v test arxml cmd/arxscope
+
+      - name: Build the CLI
+        run: make cli
+
+      - name: The CLI on the test data
+        run: |
+          set -e
+          bin/arxscope stats testdata
+          bin/arxscope kinds testdata
+          bin/arxscope ports testdata
+          bin/arxscope values testdata
+          bin/arxscope diff testdata/diff/a testdata/diff/b
+
+      - name: Build the CLI for Windows
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          mkdir -p dist
+          v -prod -os windows -cc x86_64-w64-mingw32-gcc -o dist/arxscope.exe cmd/arxscope
+          file dist/arxscope.exe
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: arxscope-windows
+          path: dist/arxscope.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # The GUI (cmd/arxscope_ui) with v-imgui, checked out at a commit whose native sources are a
+  # release's, so `make` installs its prebuilt libraries (no C++ build); the GUI's tests drive it
+  # headless (imgui.testing), so no display is needed.
+  gui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up pinned V
+        uses: ./.github/actions/setup-v
+
+      - uses: actions/checkout@v7
+        with:
+          repository: MartenH/v-imgui
+          ref: 04d84d780cfb2f3799e1a07507e08457af143451
+          path: vmodules/imgui
+
+      - name: v-imgui's prebuilt libraries
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends g++ pkg-config libglfw3-dev libfreetype-dev libgl1-mesa-dev
+          VIMGUI_PREBUILT=1 make -C vmodules/imgui
+
+      - name: GUI tests
+        run: VMODULES="$PWD/vmodules" v -cc gcc test cmd/arxscope_ui
+
+      # the output's folder made first: a -prod build writes a large embedded file's object next
+      # to the output, and fails when the folder is not there
+      - name: Build the GUI
+        run: mkdir -p bin && VMODULES="$PWD/vmodules" v -cc gcc -prod -o bin/arxscope_ui cmd/arxscope_ui
+
+  # The Windows CLI RUN on Windows: a build that links but cannot walk a directory or parse a file
+  # there fails here, not on a user's machine.
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: arxscope-windows
+          path: dist
+      - name: The CLI on the test data
+        run: |
+          set -e
+          dist/arxscope.exe stats testdata
+          dist/arxscope.exe kinds testdata
+          dist/arxscope.exe ports testdata
+          dist/arxscope.exe values testdata
+          dist/arxscope.exe diff testdata/diff/a testdata/diff/b

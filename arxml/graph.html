@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>arxscope connection graph</title>
+<style>
+html,body{margin:0;height:100%;font:13px system-ui,sans-serif;background:#1e1f22;color:#ddd}
+#side{position:absolute;left:0;top:0;bottom:0;width:300px;display:flex;flex-direction:column;border-right:1px solid #444}
+#side input{margin:8px;padding:6px;background:#2b2d30;color:#ddd;border:1px solid #555}
+#list{flex:1;overflow:auto}
+.item{padding:3px 8px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item:hover{background:#2f3136}.item.sel{background:#2d4a77}
+.bad{color:#ff7b72}
+#view{position:absolute;left:300px;right:0;top:0;bottom:200px;cursor:grab}
+#detail{position:absolute;left:300px;right:0;bottom:0;height:200px;overflow:auto;border-top:1px solid #444;padding:6px 10px;font:12px ui-monospace,monospace;white-space:pre}
+svg{width:100%;height:100%}
+.node rect{fill:#2b2d30;stroke:#6b7280;rx:4}.node.focus rect{fill:#2d4a77;stroke:#8ab4f8}
+.node.bad rect{stroke:#ff7b72}.node text{fill:#ddd;font-size:12px}.node{cursor:pointer}
+.edge{fill:none;stroke:#7d8590;opacity:.7;cursor:pointer}.edge:hover,.edge.sel{stroke:#8ab4f8;opacity:1}
+.edge.open{stroke-dasharray:4 3}.elabel{fill:#aaa;font-size:10px;pointer-events:none}
+.hdr{fill:#888;font-size:11px}
+</style></head><body>
+<div id="side"><input id="q" placeholder="component (Enter: focus the first)" autofocus><div id="list"></div></div>
+<div id="view"><svg id="svg"><g id="g"></g></svg></div>
+<div id="detail"></div>
+<script>
+const ROWS = /*DATA*/[];
+const NS = 'http://www.w3.org/2000/svg';
+const split = s => { const i = s.lastIndexOf('.'); return [s.slice(0, i), s.slice(i + 1)]; };
+const label = p => p.slice(p.lastIndexOf('/') + 1);
+const nodes = new Map();
+const node = id => { let n = nodes.get(id); if (!n) nodes.set(id, n = {id, out: new Map(), inn: new Map(), single: []}); return n; };
+for (const r of ROWS) {
+  const [st, prov, req] = r;
+  if (st === 'dangling') continue;
+  if (prov && req) {
+    const [pp, pport] = split(prov), [rp, rport] = split(req);
+    const a = node(pp), b = node(rp);
+    const e = {from: pp, to: rp, rows: [], open: false};
+    const key = pp + '\u0000' + rp;
+    let x = a.out.get(rp);
+    if (!x) { x = e; a.out.set(rp, x); b.inn.set(pp, x); }
+    x.rows.push(r);
+    if (st === 'open') x.open = true;
+  } else {
+    const [pp] = split(prov || req);
+    node(pp).single.push(r);
+  }
+}
+const bad = n => n.single.filter(r => r[0] === 'unfed').length;
+const all = [...nodes.values()].sort((a, b) => bad(b) - bad(a) || label(a.id).localeCompare(label(b.id)));
+let focus = null, selEdge = null;
+const q = document.getElementById('q'), list = document.getElementById('list');
+function renderList() {
+  const t = q.value.toLowerCase();
+  list.innerHTML = '';
+  for (const n of all) {
+    if (t && !n.id.toLowerCase().includes(t)) continue;
+    const d = document.createElement('div');
+    d.className = 'item' + (focus === n ? ' sel' : '');
+    const b = bad(n);
+    d.innerHTML = label(n.id) + (b ? ` <span class="bad">${b} unfed</span>` : '');
+    d.title = n.id;
+    d.onclick = () => setFocus(n);
+    list.appendChild(d);
+  }
+}
+q.oninput = renderList;
+q.onkeydown = e => { if (e.key === 'Enter') { const t = q.value.toLowerCase(); const n = all.find(n => n.id.toLowerCase().includes(t)); if (n) setFocus(n); } };
+const g = document.getElementById('g'), svg = document.getElementById('svg'), detail = document.getElementById('detail');
+let tx = 0, ty = 0, k = 1;
+const apply = () => g.setAttribute('transform', `translate(${tx},${ty}) scale(${k})`);
+svg.onwheel = e => { e.preventDefault(); const r = svg.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, f = e.deltaY < 0 ? 1.15 : 1 / 1.15; tx = x - (x - tx) * f; ty = y - (y - ty) * f; k *= f; apply(); };
+let drag = null;
+svg.onmousedown = e => { drag = [e.clientX - tx, e.clientY - ty]; };
+window.onmouseup = () => { drag = null; };
+window.onmousemove = e => { if (drag) { tx = e.clientX - drag[0]; ty = e.clientY - drag[1]; apply(); } };
+const el = (n, a, p) => { const x = document.createElementNS(NS, n); for (const i in a) x.setAttribute(i, a[i]); p && p.appendChild(x); return x; };
+const W = 230, H = 26, GAP = 12, COL = 420;
+function box(n, x, y, cls) {
+  const gg = el('g', {class: 'node ' + cls + (bad(n) ? ' bad' : ''), transform: `translate(${x},${y})`}, g);
+  el('rect', {width: W, height: H}, gg);
+  const t = el('text', {x: 8, y: 17}, gg);
+  t.textContent = label(n.id) + (bad(n) ? `  (${bad(n)} unfed)` : '');
+  el('title', {}, gg).textContent = n.id;
+  gg.onclick = () => setFocus(n);
+  return gg;
+}
+function showRows(title, rows) {
+  detail.textContent = title + '\n' + rows.map(r => `${r[0].padEnd(10)} ${r[1] || '-'}  ->  ${r[2] || '-'}   ${r[3]}`).join('\n');
+}
+function setFocus(n) {
+  focus = n; selEdge = null; renderList();
+  g.innerHTML = '';
+  const left = [...n.inn.values()].filter(e => e.from !== n.id).map(e => [nodes.get(e.from), e]);
+  const right = [...n.out.values()].filter(e => e.to !== n.id).map(e => [nodes.get(e.to), e]);
+  const rows = Math.max(left.length, right.length, 1);
+  const cy = (rows * (H + GAP)) / 2 - H / 2;
+  const c = box(n, COL, cy, 'focus');
+  el('text', {x: 0, y: -12, class: 'hdr'}, g).textContent = 'provides to this component';
+  el('text', {x: COL + W + 190, y: -12, class: 'hdr'}, g).textContent = 'requires from this component';
+  const draw = (items, x, side) => items.forEach(([m, e], i) => {
+    const y = i * (H + GAP);
+    box(m, x, y, '');
+    const a = side < 0 ? [x + W, y + H / 2] : [COL + W, cy + H / 2];
+    const b = side < 0 ? [COL, cy + H / 2] : [x, y + H / 2];
+    const mx = (a[0] + b[0]) / 2;
+    const p = el('path', {d: `M${a[0]},${a[1]} C${mx},${a[1]} ${mx},${b[1]} ${b[0]},${b[1]}`, class: 'edge' + (e.open ? ' open' : ''), 'stroke-width': Math.min(1 + Math.log2(e.rows.length), 6)});
+    g.insertBefore(p, g.firstChild);
+    el('text', {x: mx, y: (a[1] + b[1]) / 2 - 3, class: 'elabel', 'text-anchor': 'middle'}, g).textContent = e.rows.length;
+    p.onclick = ev => { ev.stopPropagation(); document.querySelectorAll('.edge.sel').forEach(x => x.classList.remove('sel')); p.classList.add('sel'); showRows(`${label(e.from)} -> ${label(e.to)}: ${e.rows.length} connection(s)`, e.rows); };
+  });
+  draw(left, 0, -1); draw(right, COL + W + 190, 1);
+  const unfed = n.single.filter(r => r[0] === 'unfed'), other = n.single.filter(r => r[0] !== 'unfed');
+  showRows(`${n.id}: ${n.inn.size} provider component(s), ${n.out.size} consumer component(s); ports with only one end:`, unfed.concat(other));
+  const r = svg.getBoundingClientRect();
+  k = Math.min(1, r.height / (rows * (H + GAP) + 80)); tx = 20; ty = 40; apply();
+}
+renderList();
+if (all.length) setFocus(all[0]);
+</script></body></html>

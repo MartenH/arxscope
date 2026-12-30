@@ -1,0 +1,9 @@
+bin/
+dist/
+*.tmp.c
+__pycache__/
+imgui.ini
+.arxscope.v3cc.*/
+*_test
+!*_test.v
+/arxscope
